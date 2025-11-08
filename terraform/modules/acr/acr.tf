@@ -4,26 +4,7 @@ resource "azurerm_container_registry" "shared" {
   location                      = var.resource_group_location
   sku                           = "Premium"
   admin_enabled                 = true
-
-  dynamic "network_rule_set" {
-    for_each = var.enable_vnet ? [1] : []
-    content {
-      default_action = "Deny"
-      virtual_network = [
-        {
-          action = "Allow",
-          subnet_id = var.private_endpoints_subnet_id
-        }
-      ]
-    }
-  }
-
-  dynamic "network_rule_set" {
-    for_each = var.enable_vnet ? [] : [1]
-    content {
-      default_action = "Allow"
-    }
-  }
+  public_network_access_enabled = var.enable_vnet ? false : true
 
   identity {
     type = "SystemAssigned"
@@ -31,7 +12,7 @@ resource "azurerm_container_registry" "shared" {
 
   tags = {
     environment = var.env_code
-  }  
+  }
 }
 
 # The az acr build command can also be applied with a --no-wait option

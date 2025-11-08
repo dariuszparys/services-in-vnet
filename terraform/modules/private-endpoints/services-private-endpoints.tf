@@ -1,15 +1,20 @@
-data "azurerm_function_app" "services" {
+data "azurerm_linux_function_app" "services" {
   name                          = var.function_app_name
   resource_group_name           = var.resource_group_name
 }
 
-data "azurerm_app_service" "services" {
+data "azurerm_linux_web_app" "services" {
   name                          = var.app_service_name
   resource_group_name           = var.resource_group_name
 }
 
-resource "azurerm_app_service_virtual_network_swift_connection" "apps_vnet" {
-  app_service_id = data.azurerm_function_app.services.id
+resource "azurerm_app_service_virtual_network_swift_connection" "function_app_vnet" {
+  app_service_id = data.azurerm_linux_function_app.services.id
+  subnet_id      = var.services_subnet_id
+}
+
+resource "azurerm_app_service_virtual_network_swift_connection" "web_app_vnet" {
+  app_service_id = data.azurerm_linux_web_app.services.id
   subnet_id      = var.services_subnet_id
 }
 
@@ -34,7 +39,7 @@ resource "azurerm_private_endpoint" "function_app_pe" {
 
   private_service_connection {
     name                           = "${var.resource_prefix}-function-app-psc-${var.resource_suffix}"
-    private_connection_resource_id = data.azurerm_function_app.services.id
+    private_connection_resource_id = data.azurerm_linux_function_app.services.id
     subresource_names              = ["sites"]
     is_manual_connection           = false
   }
@@ -53,7 +58,7 @@ resource "azurerm_private_endpoint" "app_service_pe" {
 
   private_service_connection {
     name                           = "${var.resource_prefix}-app-service-psc-${var.resource_suffix}"
-    private_connection_resource_id = data.azurerm_app_service.services.id
+    private_connection_resource_id = data.azurerm_linux_web_app.services.id
     subresource_names              = ["sites"]
     is_manual_connection           = false
   }

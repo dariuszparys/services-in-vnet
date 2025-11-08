@@ -2,10 +2,12 @@
 
 [![CI](https://github.com/dariuszparys/services-in-vnet/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/dariuszparys/services-in-vnet/actions/workflows/validate-terraform.yml)
 
-This sample demonstrates how to publish an Azure Function App and an Azure App Service
+This sample demonstrates how to publish an Azure Function App and an Azure Web App
 into a VNet and lock them down through an Azure Application Gateway, so the communication
-between both services just happens in the VNet. The following diagram shows the various
-components used in this demo
+between both services just happens in the VNet. This implementation follows the latest
+Azure best practices and guidance as of 2025.
+
+The following diagram shows the various components used in this demo
 
 ![VNet overview](docs/assets/vnet-overview.png)
 
@@ -49,12 +51,13 @@ terraform apply plan.tfplan
 
 will provision the following components
 
-- Azure Container Registry
-- Azure Application Insights
-- Azure Service Plan with Premium P1v2 SKU
-- Azure Function App
-- Azure App Service App
-- Azure Storage Account
+- Azure Container Registry with managed identity
+- Azure Log Analytics Workspace
+- Azure Application Insights (workspace-based)
+- Azure Service Plan with Premium P1v3 SKU (latest generation)
+- Azure Linux Function App with HTTPS enforcement
+- Azure Linux Web App with HTTPS enforcement
+- Azure Storage Account with security best practices (TLS 1.2+, HTTPS-only)
 
 ### Terraform apply with VNet
 
@@ -141,9 +144,30 @@ e.g.
 Hello, world. (running on 4.15.0-135-generic)
 ```
 
+## Azure Best Practices Implemented
+
+This sample follows current Azure best practices and guidance:
+
+- **Modern Resource Types**: Uses `azurerm_service_plan`, `azurerm_linux_function_app`, and `azurerm_linux_web_app` (replacing deprecated resources)
+- **Latest SKUs**: PremiumV3 App Service Plan for better performance and cost efficiency
+- **Security First**:
+  - HTTPS-only enforcement on all web services
+  - TLS 1.2 minimum on storage accounts
+  - Public blob access disabled
+  - Managed identities for service authentication
+  - Private endpoints for secure intra-VNet communication
+- **Observability**: Log Analytics workspace-backed Application Insights
+- **Network Isolation**: VNet integration with regional VNet integration and private endpoints
+- **Modern Terraform**: Uses AzureRM provider 4.x with updated resource schemas
+
+## Terraform Version Requirements
+
+- Terraform >= 1.0
+- AzureRM Provider ~> 4.9.0
+
 ## References
 
-This sample application is based on the result of an customer engagment. It is simplified
-and provides just some key learnings.
+This sample application is based on the result of a customer engagement. It is simplified
+and provides key learnings for implementing secure Azure PaaS services in VNets.
 
 It was also inspired by https://github.com/Humoiz/azureml-terraform-template 
