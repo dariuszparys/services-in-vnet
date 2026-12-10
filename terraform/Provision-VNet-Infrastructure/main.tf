@@ -1,15 +1,15 @@
 terraform {
-  required_version = ">= 0.13"
+  required_version = ">= 1.0"
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "=2.68.0"
+      version = "~> 4.9.0"
     }
   }
 }
 
 provider "azurerm" {
-  skip_provider_registration = true
+  resource_provider_registrations = "none"
   features {}
 }
 
@@ -82,23 +82,27 @@ module storage {
 }
 
 module services {
-  count = 1
+  count  = 1
   source = "../modules/services"
+
+  # The apps need both images from the initial registry build.
+  depends_on = [module.acr]
 
   env_code                    = var.env_code
 
   resource_group_name         = azurerm_resource_group.this.name
   resource_group_location     = azurerm_resource_group.this.location
 
-  app_service_plan_name       = local.app_service_plan_name
-  function_app_name           = local.function_app_name
-  app_service_name            = local.app_service_name
-  app_insights_key            = module.appinsights.instrumentation_key
-  storage_account_name        = module.storage.storage_account_name
-  storage_account_access_key  = module.storage.storage_account_access_key
-  container_registry_url      = module.acr[count.index].container_registry_login_server
-  container_registry_username = module.acr[count.index].container_registry_username
-  container_registry_password = module.acr[count.index].container_registry_password
+  app_service_plan_name          = local.app_service_plan_name
+  function_app_name              = local.function_app_name
+  app_service_name               = local.app_service_name
+  app_insights_key               = module.appinsights.instrumentation_key
+  app_insights_connection_string = module.appinsights.connection_string
+  storage_account_name           = module.storage.storage_account_name
+  storage_account_access_key     = module.storage.storage_account_access_key
+  container_registry_url         = module.acr[count.index].container_registry_login_server
+  container_registry_username    = module.acr[count.index].container_registry_username
+  container_registry_password    = module.acr[count.index].container_registry_password
 
   functionapp_image_name      = var.functionapp_image_name
   appservice_image_name       = var.appservice_image_name

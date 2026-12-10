@@ -16,7 +16,7 @@ resource "azurerm_subnet" "private_endpoints" {
   service_endpoints = [ "Microsoft.ContainerRegistry",
                         "Microsoft.Storage",
                         "Microsoft.Web"]
-  enforce_private_link_endpoint_network_policies = true    
+  private_endpoint_network_policies = "Disabled"
 }
 
 resource "azurerm_subnet" "services" {

@@ -4,8 +4,7 @@ data "azurerm_storage_account" "shared" {
 }
 
 resource "azurerm_storage_account_network_rules" "firewall_rules" {
-  resource_group_name = var.resource_group_name
-  storage_account_name = data.azurerm_storage_account.shared.name
+  storage_account_id = data.azurerm_storage_account.shared.id
 
   default_action = "Deny"
   ip_rules = []

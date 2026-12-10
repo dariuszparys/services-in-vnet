@@ -4,26 +4,7 @@ resource "azurerm_container_registry" "shared" {
   location                      = var.resource_group_location
   sku                           = "Premium"
   admin_enabled                 = true
-
-  dynamic "network_rule_set" {
-    for_each = var.enable_vnet ? [1] : []
-    content {
-      default_action = "Deny"
-      virtual_network = [
-        {
-          action = "Allow",
-          subnet_id = var.private_endpoints_subnet_id
-        }
-      ]
-    }
-  }
-
-  dynamic "network_rule_set" {
-    for_each = var.enable_vnet ? [] : [1]
-    content {
-      default_action = "Allow"
-    }
-  }
+  public_network_access_enabled = var.enable_vnet ? false : true
 
   identity {
     type = "SystemAssigned"
@@ -31,7 +12,7 @@ resource "azurerm_container_registry" "shared" {
 
   tags = {
     environment = var.env_code
-  }  
+  }
 }
 
 # The az acr build command can also be applied with a --no-wait option
@@ -40,10 +21,15 @@ resource "azurerm_container_registry" "shared" {
 # build asynchronously
 resource "null_resource" "deployment" {
   provisioner "local-exec" {
+    environment = {
+      REGISTRY_NAME  = azurerm_container_registry.shared.name
+      FUNCTION_IMAGE = "${var.functionapp_image_name}:${var.common_image_tag}"
+      WEB_IMAGE      = "${var.appservice_image_name}:${var.common_image_tag}"
+    }
     command = <<-EOT
-      az acr login -n ${azurerm_container_registry.shared.name}
-      az acr build -t ${azurerm_container_registry.shared.login_server}/${var.functionapp_image_name}:${var.common_image_tag} -r ${azurerm_container_registry.shared.name} ../../src/call_any_url/
-      az acr build -t ${azurerm_container_registry.shared.login_server}/${var.appservice_image_name}:${var.common_image_tag} -r ${azurerm_container_registry.shared.name} ../../src/flask_app_service/
+      set -e
+      az acr build --registry "$REGISTRY_NAME" --image "$FUNCTION_IMAGE" ../../src/call_any_url/
+      az acr build --registry "$REGISTRY_NAME" --image "$WEB_IMAGE" ../../src/flask_app_service/
     EOT 
   }
 

@@ -3,9 +3,13 @@ output "resource_group_created" {
   value       = azurerm_resource_group.this.name
 }
 
+locals {
+  function_entrypoint = var.enable_vnet ? "http://${module.appgateway[0].public_entry_ip}" : "https://${module.services[0].functionapp_url}"
+}
+
 output "test_call" {
-  description = "Constructed none VNet endpoint"
-  value       = "https://${module.services[0].functionapp_url}/api/goto?url=https://${module.services[0].appservice_url}"
+  description = "Sample request through the public function or the VNet application gateway"
+  value       = "${local.function_entrypoint}/api/goto?url=https://${module.services[0].appservice_url}"
 }
 
 output "function_app_endpoint" {

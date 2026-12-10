@@ -25,8 +25,8 @@ resource "azurerm_application_gateway" "network" {
   location            = var.resource_group_location
 
   sku {
-    name     = "Standard_V2"
-    tier     = "Standard_V2"
+    name     = "Standard_v2"
+    tier     = "Standard_v2"
     capacity = 1
   }
 
@@ -55,10 +55,21 @@ resource "azurerm_application_gateway" "network" {
   backend_http_settings {
     name                                = local.http_setting_name
     cookie_based_affinity               = "Disabled"
-    port                                = 80
-    protocol                            = "Http"
+    port                                = 443
+    protocol                            = "Https"
     request_timeout                     = 240
     pick_host_name_from_backend_address = true
+    probe_name                          = "function-health"
+  }
+
+  probe {
+    name                = "function-health"
+    protocol            = "Https"
+    host                = var.function_app_fqdns
+    path                = "/"
+    interval            = 30
+    timeout             = 30
+    unhealthy_threshold = 3
   }
 
   http_listener {
@@ -71,6 +82,7 @@ resource "azurerm_application_gateway" "network" {
   request_routing_rule {
     name                       = local.request_routing_rule_name
     rule_type                  = "Basic"
+    priority                   = 100
     http_listener_name         = local.listener_name
     backend_address_pool_name  = local.backend_address_pool_name
     backend_http_settings_name = local.http_setting_name

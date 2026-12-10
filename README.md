@@ -2,10 +2,11 @@
 
 [![CI](https://github.com/dariuszparys/services-in-vnet/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/dariuszparys/services-in-vnet/actions/workflows/validate-terraform.yml)
 
-This sample demonstrates how to publish an Azure Function App and an Azure App Service
+This sample demonstrates how to publish an Azure Function App and an Azure Web App
 into a VNet and lock them down through an Azure Application Gateway, so the communication
-between both services just happens in the VNet. The following diagram shows the various
-components used in this demo
+between both services stays inside the VNet.
+
+The following diagram shows the various components used in this demo
 
 ![VNet overview](docs/assets/vnet-overview.png)
 
@@ -19,22 +20,35 @@ to the private endpoint of the Azure Function App
 3. The Azure Function App calls into the VNet through the private link to access
 the private endpoint of the Azure App Service Web App
 
+## Test without an Azure subscription
+
+CI validates the configuration against the locked provider schemas, then plans the public and VNet deployments with Terraform’s mocked AzureRM provider. The tests check the sample URL, the VNet-only modules, and the same resource and variable rules used for deployment plans in `terraform/features`.
+
+To run the checks locally from the repository root, use Terraform 1.14.7 and Python 3.12 with a virtual environment activated.
+
+```bash
+python -m pip install terraform-compliance==1.17.2
+terraform -chdir=terraform/Provision-VNet-Infrastructure init -backend=false -input=false -lockfile=readonly
+terraform -chdir=terraform/Provision-VNet-Infrastructure validate
+python tests/check_terraform.py false
+python tests/check_terraform.py true
+```
+
+With Docker running, `tests/smoke-containers.sh` builds both Linux AMD64 images, calls the Function, and verifies that it returns the Flask app’s greeting over an isolated Docker network. Azure provisioning, private DNS resolution, and gateway reachability require a live deployment to verify.
+
 ## Deploy the sample
 
-In order to use the sample as it is we go with a two step approach. This is needed in order
-to deploy the built docker container for the sample applications that will be build and pushed
-to the newly created Azure Container Registry.
+For an existing deployment, migrate its Terraform state before applying this version. [Upgrade an existing deployment](docs/upgrade-azurerm-4.md)
 
-> This step can be omitted if there is another means of pushing the containers into the registry
-like for instance having an Jumpbox living in the VNet
+For a new deployment, first create the registry and build the sample images while the registry is publicly reachable. Then enable the VNet to restrict access.
 
-### Terraform Compliance Testing
+Sign in to the Azure CLI and select the subscription for Terraform and the image builds. AzureRM 4 requires an explicit subscription ID.
 
-In the directory `terraform/features` you'll find [Terraform Compliance](https://terraform-compliance.com)
-tests which are executed against a terraform plan. In order to run those test you need to
-install terraform compliance in your python environment
-
-`pip install terraform-compliance`
+```bash
+az login
+az account set --subscription '<subscription ID>'
+export ARM_SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
+```
 
 ### Terraform apply without VNet
 
@@ -49,12 +63,13 @@ terraform apply plan.tfplan
 
 will provision the following components
 
-- Azure Container Registry
-- Azure Application Insights
-- Azure Service Plan with Premium P1v2 SKU
-- Azure Function App
-- Azure App Service App
-- Azure Storage Account
+- Azure Container Registry with managed identity
+- Azure Log Analytics Workspace
+- Azure Application Insights (workspace-based)
+- Azure App Service Plan with PremiumV3 P1v3 SKU
+- Azure Linux Function App running a Functions 4 container with HTTPS enforcement
+- Azure Linux Web App with HTTPS enforcement
+- Azure Storage Account with security best practices (TLS 1.2+, HTTPS-only)
 
 ### Terraform apply with VNet
 
@@ -73,10 +88,9 @@ terraform apply plan.tfplan
 and it will provision in addition the following components
 
 - Azure Virtual Network
-- Azure Application Gateway (Standard_V2)
+- Azure Application Gateway (Standard_v2)
 
-> **Note** This deployment will take longer as Azure Application Gateway
-needs time to spawn upRunning the following commands
+Keep `enable_vnet = true` in the deployment’s Terraform variable file for subsequent plans.
 
 #### Optional Testing Step for None VNet and VNet
 
@@ -104,46 +118,26 @@ This services just return the current operating system running on via its root p
 
 ## Test the Application
 
-To test the application you call the call_any_url function endpoints.
-
-### Calling from a none VNet environment
-
-Retrieve terraform output parameters with `terraform output` and you'll retrieve the
-none VNet endpoint information
-
-e.g.
+After the apply, run the following command from `terraform/Provision-VNet-Infrastructure`. The function calls the web app, which returns its operating system.
 
 ```bash
-app_service_endpoint = "xyz-dev-appservice-msl0.azurewebsites.net"
-function_app_endpoint = "xyz-dev-functionapp-msl0.azurewebsites.net"
-resource_group_created = "rg-with-vnet"
-test_call = "https://xyz-dev-functionapp-msl0.azurewebsites.net/api/goto?url=https://xyz-dev-appservice-msl0.azurewebsites.net"
+curl --fail --show-error "$(terraform output -raw test_call)"
 ```
 
-### Calling into a VNet environment
+With `enable_vnet = false`, the output uses the function’s public HTTPS endpoint. With `enable_vnet = true`, it uses the gateway’s public HTTP listener. The gateway forwards the request over HTTPS to the function’s private endpoint, and the function calls the web app through its private endpoint.
 
-The only way to call now the Azure Function App is through the public ip address.
+## Service authentication
 
-Unfortunatly you can't output optional resource blocks in terraform. Therefore just executed
-the following Azure CLI command to retrieve the public ip for the application gateway
+The function and web app pull their container images with the registry admin username and password. The function connects to its storage account with an account key. Both apps have system-assigned managed identities. Terraform state contains the credentials and should be stored with restricted access.
 
-```bash
-az network public-ip list --resource-group <CREATED RESOURCE GROUP> --query [].ipAddress --output tsv
-```
+## Terraform Version Requirements
 
-You can now build up the endpoint like in the none VNet environment and replace the first
-protocol with http and the function app with the public ip
-
-e.g.
-
-```bash
-❯ curl http://20.76.141.227/api/goto?url=https://xyz-dev-appservice-msl0.azurewebsites.net
-Hello, world. (running on 4.15.0-135-generic)
-```
+- Terraform >= 1.0
+- AzureRM Provider ~> 4.9.0
 
 ## References
 
-This sample application is based on the result of an customer engagment. It is simplified
-and provides just some key learnings.
+This sample application is based on the result of a customer engagement. It is simplified
+and provides key learnings for implementing secure Azure PaaS services in VNets.
 
-It was also inspired by https://github.com/Humoiz/azureml-terraform-template 
+It was also inspired by https://github.com/Humoiz/azureml-terraform-template

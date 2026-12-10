@@ -2,48 +2,51 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
-    - 'terraform/**'
-    - '.github/workflows/validate-terraform.yml'
+      - 'terraform/**'
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/validate-terraform.yml'
   pull_request:
-    branches: [ main ]
-
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        enable_vnet: [false, true]
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-python@v2
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
-          python-version: '3.8'
+          python-version: '3.12'
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.14.7
+          terraform_wrapper: false
 
-      # Check terraform script
-      - name: Validate terraform scripts
+      - name: Validate Terraform configuration
+        working-directory: terraform/Provision-VNet-Infrastructure
         run: |
-          cd ${{ github.workspace }}/terraform/Provision-VNet-Infrastructure
-          terraform init
+          terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
-        env:
-          ARM_CLIENT_ID: ${{ secrets.CLIENT_ID }}
-          ARM_CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
-          ARM_SUBSCRIPTION_ID: ${{ secrets.SUBSCRIPTION_ID }}
-          ARM_TENANT_ID: ${{ secrets.TENANT_ID }}
 
-      - name: Install terraform compliance
+      - name: Check the mocked plan against the compliance scenarios
         run: |
-          pip install terraform-compliance
+          python -m pip install terraform-compliance==1.17.2
+          python tests/check_terraform.py "${{ matrix.enable_vnet }}"
 
-      - name: Run terraform compliance tests
-        run: |
-          cd ${{ github.workspace }}/terraform/Provision-VNet-Infrastructure
-          terraform plan -out=plan.tfplan -var='enable_vnet=true'
-          terraform show --json plan.tfplan > plan.tfplan.json
-          terraform-compliance -p plan.tfplan.json -f ${{ github.workspace }}/terraform/features/
-        env:
-          ARM_CLIENT_ID: ${{ secrets.CLIENT_ID }}
-          ARM_CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
-          ARM_SUBSCRIPTION_ID: ${{ secrets.SUBSCRIPTION_ID }}
-          ARM_TENANT_ID: ${{ secrets.TENANT_ID }}
+  containers:
+    name: Function to Flask
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests/smoke-containers.sh
