@@ -20,6 +20,22 @@ to the private endpoint of the Azure Function App
 3. The Azure Function App calls into the VNet through the private link to access
 the private endpoint of the Azure App Service Web App
 
+## Test without an Azure subscription
+
+CI validates the configuration against the locked provider schemas, then plans the public and VNet deployments with Terraform’s mocked AzureRM provider. The tests check the sample URL, the VNet-only modules, and the same resource and variable rules used for deployment plans in `terraform/features`.
+
+To run the checks locally from the repository root, use Terraform 1.14.7 and Python 3.12 with a virtual environment activated.
+
+```bash
+python -m pip install terraform-compliance==1.17.2
+terraform -chdir=terraform/Provision-VNet-Infrastructure init -backend=false -input=false -lockfile=readonly
+terraform -chdir=terraform/Provision-VNet-Infrastructure validate
+python tests/check_terraform.py false
+python tests/check_terraform.py true
+```
+
+With Docker running, `tests/smoke-containers.sh` builds both Linux AMD64 images, calls the Function, and verifies that it returns the Flask app’s greeting over an isolated Docker network. Azure provisioning, private DNS resolution, and gateway reachability require a live deployment to verify.
+
 ## Deploy the sample
 
 For an existing deployment, migrate its Terraform state before applying this version. [Upgrade an existing deployment](docs/upgrade-azurerm-4.md)
@@ -33,14 +49,6 @@ az login
 az account set --subscription '<subscription ID>'
 export ARM_SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
 ```
-
-### Terraform Compliance Testing
-
-In the directory `terraform/features` you'll find [Terraform Compliance](https://terraform-compliance.com)
-tests which are executed against a terraform plan. In order to run those test you need to
-install terraform compliance in your python environment
-
-`pip install terraform-compliance`
 
 ### Terraform apply without VNet
 
