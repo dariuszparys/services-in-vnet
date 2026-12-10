@@ -4,8 +4,7 @@
 
 This sample demonstrates how to publish an Azure Function App and an Azure Web App
 into a VNet and lock them down through an Azure Application Gateway, so the communication
-between both services just happens in the VNet. This implementation follows the latest
-Azure best practices and guidance as of 2025.
+between both services stays inside the VNet.
 
 The following diagram shows the various components used in this demo
 
@@ -23,12 +22,17 @@ the private endpoint of the Azure App Service Web App
 
 ## Deploy the sample
 
-In order to use the sample as it is we go with a two step approach. This is needed in order
-to deploy the built docker container for the sample applications that will be build and pushed
-to the newly created Azure Container Registry.
+For an existing deployment, migrate its Terraform state before applying this version. [Upgrade an existing deployment](docs/upgrade-azurerm-4.md)
 
-> This step can be omitted if there is another means of pushing the containers into the registry
-like for instance having an Jumpbox living in the VNet
+For a new deployment, first create the registry and build the sample images while the registry is publicly reachable. Then enable the VNet to restrict access.
+
+Sign in to the Azure CLI and select the subscription for Terraform and the image builds. AzureRM 4 requires an explicit subscription ID.
+
+```bash
+az login
+az account set --subscription '<subscription ID>'
+export ARM_SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
+```
 
 ### Terraform Compliance Testing
 
@@ -54,8 +58,8 @@ will provision the following components
 - Azure Container Registry with managed identity
 - Azure Log Analytics Workspace
 - Azure Application Insights (workspace-based)
-- Azure Service Plan with Premium P1v3 SKU (latest generation)
-- Azure Linux Function App with HTTPS enforcement
+- Azure App Service Plan with PremiumV3 P1v3 SKU
+- Azure Linux Function App running a Functions 4 container with HTTPS enforcement
 - Azure Linux Web App with HTTPS enforcement
 - Azure Storage Account with security best practices (TLS 1.2+, HTTPS-only)
 
@@ -76,10 +80,9 @@ terraform apply plan.tfplan
 and it will provision in addition the following components
 
 - Azure Virtual Network
-- Azure Application Gateway (Standard_V2)
+- Azure Application Gateway (Standard_v2)
 
-> **Note** This deployment will take longer as Azure Application Gateway
-needs time to spawn upRunning the following commands
+Keep `enable_vnet = true` in the deployment’s Terraform variable file for subsequent plans.
 
 #### Optional Testing Step for None VNet and VNet
 
@@ -107,58 +110,17 @@ This services just return the current operating system running on via its root p
 
 ## Test the Application
 
-To test the application you call the call_any_url function endpoints.
-
-### Calling from a none VNet environment
-
-Retrieve terraform output parameters with `terraform output` and you'll retrieve the
-none VNet endpoint information
-
-e.g.
+After the apply, run the following command from `terraform/Provision-VNet-Infrastructure`. The function calls the web app, which returns its operating system.
 
 ```bash
-app_service_endpoint = "xyz-dev-appservice-msl0.azurewebsites.net"
-function_app_endpoint = "xyz-dev-functionapp-msl0.azurewebsites.net"
-resource_group_created = "rg-with-vnet"
-test_call = "https://xyz-dev-functionapp-msl0.azurewebsites.net/api/goto?url=https://xyz-dev-appservice-msl0.azurewebsites.net"
+curl --fail --show-error "$(terraform output -raw test_call)"
 ```
 
-### Calling into a VNet environment
+With `enable_vnet = false`, the output uses the function’s public HTTPS endpoint. With `enable_vnet = true`, it uses the gateway’s public HTTP listener. The gateway forwards the request over HTTPS to the function’s private endpoint, and the function calls the web app through its private endpoint.
 
-The only way to call now the Azure Function App is through the public ip address.
+## Service authentication
 
-Unfortunatly you can't output optional resource blocks in terraform. Therefore just executed
-the following Azure CLI command to retrieve the public ip for the application gateway
-
-```bash
-az network public-ip list --resource-group <CREATED RESOURCE GROUP> --query [].ipAddress --output tsv
-```
-
-You can now build up the endpoint like in the none VNet environment and replace the first
-protocol with http and the function app with the public ip
-
-e.g.
-
-```bash
-❯ curl http://20.76.141.227/api/goto?url=https://xyz-dev-appservice-msl0.azurewebsites.net
-Hello, world. (running on 4.15.0-135-generic)
-```
-
-## Azure Best Practices Implemented
-
-This sample follows current Azure best practices and guidance:
-
-- **Modern Resource Types**: Uses `azurerm_service_plan`, `azurerm_linux_function_app`, and `azurerm_linux_web_app` (replacing deprecated resources)
-- **Latest SKUs**: PremiumV3 App Service Plan for better performance and cost efficiency
-- **Security First**:
-  - HTTPS-only enforcement on all web services
-  - TLS 1.2 minimum on storage accounts
-  - Public blob access disabled
-  - Managed identities for service authentication
-  - Private endpoints for secure intra-VNet communication
-- **Observability**: Log Analytics workspace-backed Application Insights
-- **Network Isolation**: VNet integration with regional VNet integration and private endpoints
-- **Modern Terraform**: Uses AzureRM provider 4.x with updated resource schemas
+The function and web app pull their container images with the registry admin username and password. The function connects to its storage account with an account key. Both apps have system-assigned managed identities. Terraform state contains the credentials and should be stored with restricted access.
 
 ## Terraform Version Requirements
 
@@ -170,4 +132,4 @@ This sample follows current Azure best practices and guidance:
 This sample application is based on the result of a customer engagement. It is simplified
 and provides key learnings for implementing secure Azure PaaS services in VNets.
 
-It was also inspired by https://github.com/Humoiz/azureml-terraform-template 
+It was also inspired by https://github.com/Humoiz/azureml-terraform-template

@@ -8,12 +8,12 @@ Feature: Application Gateway Deployment
     Then it must contain location
     And its value must be westeurope
 
-  Scenario: Ensure Standard_V2 SKU is installed
+  @case-sensitive
+  Scenario: Ensure Standard_v2 SKU is installed
     Given I have azurerm_application_gateway defined
-    When it has SKU
-    Then it must have SKU
+    Then it must have sku
     Then it must have name
-    And its value must be Standard_V2
+    And its value must be Standard_v2
 
   # https://github.com/terraform-compliance/cli/issues/526
   # Scenario: Ensure Gateway Ip is configured
@@ -45,6 +45,8 @@ Feature: Application Gateway Deployment
 
     Examples:
       | key                                 | value |
+      | port                                | 443   |
+      | protocol                            | Https |
       | request_timeout                     | 240   |
       | pick_host_name_from_backend_address | true  |
 
@@ -53,3 +55,9 @@ Feature: Application Gateway Deployment
     Then it must have http_listener
     Then it must have protocol
     And its value must be Http
+
+  Scenario: The gateway assigns its routing rule a priority
+    Given I have azurerm_application_gateway defined
+    Then it must have request_routing_rule
+    Then it must have priority
+    And its value must be 100

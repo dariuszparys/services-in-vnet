@@ -20,5 +20,5 @@ output "appservice_id" {
 
 output "appservice_url" {
   description = "Url of the app service"
-  value       = azurerm_linux_web_app.services.default_site_hostname
+  value       = azurerm_linux_web_app.services.default_hostname
 }

@@ -8,7 +8,7 @@ data "azurerm_linux_web_app" "services" {
   resource_group_name           = var.resource_group_name
 }
 
-resource "azurerm_app_service_virtual_network_swift_connection" "function_app_vnet" {
+resource "azurerm_app_service_virtual_network_swift_connection" "apps_vnet" {
   app_service_id = data.azurerm_linux_function_app.services.id
   subnet_id      = var.services_subnet_id
 }

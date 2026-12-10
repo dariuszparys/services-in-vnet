@@ -59,8 +59,13 @@ variable "app_insights_key" {
   description = "Instrumentation key for application insights"
 }
 
-variable "enable_vnet" {
+variable "app_insights_connection_string" {
   type        = string
+  description = "Connection string for Application Insights"
+}
+
+variable "enable_vnet" {
+  type        = bool
   description = "Activate vnet"
 }
 

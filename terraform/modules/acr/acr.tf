@@ -21,10 +21,15 @@ resource "azurerm_container_registry" "shared" {
 # build asynchronously
 resource "null_resource" "deployment" {
   provisioner "local-exec" {
+    environment = {
+      REGISTRY_NAME  = azurerm_container_registry.shared.name
+      FUNCTION_IMAGE = "${var.functionapp_image_name}:${var.common_image_tag}"
+      WEB_IMAGE      = "${var.appservice_image_name}:${var.common_image_tag}"
+    }
     command = <<-EOT
-      az acr login -n ${azurerm_container_registry.shared.name}
-      az acr build -t ${azurerm_container_registry.shared.login_server}/${var.functionapp_image_name}:${var.common_image_tag} -r ${azurerm_container_registry.shared.name} ../../src/call_any_url/
-      az acr build -t ${azurerm_container_registry.shared.login_server}/${var.appservice_image_name}:${var.common_image_tag} -r ${azurerm_container_registry.shared.name} ../../src/flask_app_service/
+      set -e
+      az acr build --registry "$REGISTRY_NAME" --image "$FUNCTION_IMAGE" ../../src/call_any_url/
+      az acr build --registry "$REGISTRY_NAME" --image "$WEB_IMAGE" ../../src/flask_app_service/
     EOT 
   }
 

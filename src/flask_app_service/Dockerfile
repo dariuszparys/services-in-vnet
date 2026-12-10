@@ -1,11 +1,10 @@
-FROM python:3.8
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 ENV FLASK_APP=app.py
 ENV FLASK_DEBUG=0
-ENV FLASK_ENV=production
 
 COPY requirements.txt .
 RUN python -m pip install -r requirements.txt

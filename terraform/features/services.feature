@@ -1,71 +1,75 @@
-Feature: Services Deployment
+Feature: Linux App Service deployment
 
-  The deployment of services must fulfill correct
-  Azure Service Plan, Function App and App Service configuration
+  @noskip
+  Scenario Outline: The dedicated service plan uses the expected location, OS and size
+    Given I have azurerm_service_plan defined
+    Then it must contain <attribute>
+    And its value must be <value>
 
-  Scenario: Ensure Location is in West Europe
-    Given I have azurerm_app_service_plan defined
-    Then it must contain location
-    And its value must be westeurope
+    Examples:
+      | attribute | value      |
+      | location  | westeurope |
+      | os_type   | Linux      |
+      | sku_name  | P1v3       |
 
-  Scenario: Ensure Premium tier SKU is selected
-    Given I have azurerm_app_service_plan defined
-    When it has SKU
-    And it contains Tier
-    Then its value must be PremiumV2
+  @noskip
+  Scenario Outline: Both Linux apps enforce HTTPS
+    Given I have <app> defined
+    Then it must contain https_only
+    And its value must be true
 
-  Scenario: Ensure P1v2 size SKU is selected
-    Given I have azurerm_app_service_plan defined
-    When it has SKU
-    And it contains Size
-    Then its value must be P1v2
+    Examples:
+      | app                        |
+      | azurerm_linux_function_app |
+      | azurerm_linux_web_app      |
 
-  # Due to this issue I need to comment out
-  # https://github.com/terraform-compliance/cli/issues/526
-  # Scenario: Ensure function app is deployed with private endpoint
-  #   Given I have azurerm_private_endpoint defined
-  #   When its name is function_app_pe
-  #   Then it must contain private_service_connection
+  @noskip
+  Scenario Outline: Both apps stay warm on the dedicated plan
+    Given I have <app> defined
+    Then it must contain site_config
+    Then it must contain always_on
+    And its value must be true
 
-  # https://github.com/terraform-compliance/cli/issues/526
-  # Scenario: Ensure function app is deployed with vnet integration
-  #   Given I have azurerm_app_service_virtual_network_swift_connection defined
-  #   Then it must have subnet_id
-  #   And its value must not be null
+    Examples:
+      | app                        |
+      | azurerm_linux_function_app |
+      | azurerm_linux_web_app      |
 
-  Scenario: Ensure function app is using Linux
-    Given I have azurerm_function_app defined
-    Then it must have os_type
-    And its value must be linux
+  Scenario Outline: App ingress follows the deployment mode
+    Given I have enable_vnet variable configured
+    When its value is <vnet>
+    Given I have <app> defined
+    Then it must contain public_network_access_enabled
+    And its value must be <public_access>
 
-  Scenario: Ensure function app has pre-warmed instances
-    Given I have azurerm_function_app defined
-    When it has site_config
-    Then it must have site_config
-    Then it must have pre_warmed_instance_count
-    And its value must be 1
+    Examples:
+      | vnet  | app                        | public_access |
+      | false | azurerm_linux_function_app | true          |
+      | false | azurerm_linux_web_app      | true          |
+      | true  | azurerm_linux_function_app | false         |
+      | true  | azurerm_linux_web_app      | false         |
 
-  # https://github.com/terraform-compliance/cli/issues/526
-  # Scenario: Ensure function app has correct Azure DNS Server when running in VNet
-  #   Given I have app_settings defined
-  #   When it has app_settings
-  #   Then it must have app_settings
-  #   When it has WEBSITE_DNS_SERVER
-  #   Then it must have WEBSITE_DNS_SERVER
-  #   And its value must be "168.63.129.16"
+  Scenario Outline: The function pulls its image over the VNet when enabled
+    Given I have enable_vnet variable configured
+    When its value is <vnet>
+    Given I have azurerm_linux_function_app defined
+    Then it must contain vnet_image_pull_enabled
+    And its value must be <vnet>
 
-  # https://github.com/terraform-compliance/cli/issues/526
-  # Scenario: Ensure function app usage of app insights
-  #   Given I have azurerm_function_app defined
-  #   When it has app_settings
-  #   Then it must have app_settings
-  #   And any of its values must match the "(azurerm_application_insights.shared)" regex
+    Examples:
+      | vnet  |
+      | false |
+      | true  |
 
-  # https://github.com/terraform-compliance/cli/issues/526
-  # Scenario: Ensure app service usage of app insights
-  #   Given I have azurerm_app_service defined
-  #   When it has app_settings
-  #   Then it must have app_settings
-  #   And any of its values must match the "(azurerm_application_insights.shared)" regex
+  Scenario Outline: The web app pulls its image over the VNet when enabled
+    Given I have enable_vnet variable configured
+    When its value is <vnet>
+    Given I have azurerm_linux_web_app defined
+    Then it must contain app_settings
+    Then it must contain WEBSITE_PULL_IMAGE_OVER_VNET
+    And its value must be <vnet>
 
-
+    Examples:
+      | vnet  |
+      | false |
+      | true  |

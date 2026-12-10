@@ -1,8 +1,5 @@
 Feature: Azure Container Registry Deployment
 
-  The deployment of ACR must fulfill SKU and Firewall
-  configuration (Indenpendent of VNet)
-
   Scenario: Ensure Premium SKU is installed
     Given I have azurerm_container_registry defined
     Then it must contain SKU
@@ -18,8 +15,14 @@ Feature: Azure Container Registry Deployment
     When it contains admin_enabled
     Then its value must be true
 
-  Scenario: Ensure that firewall configuration is present
+  Scenario Outline: Public registry access follows the deployment mode
+    Given I have enable_vnet variable configured
+    When its value is <vnet>
     Given I have azurerm_container_registry defined
-    Then it must have network_rule_set
-    Then it must have default_action
-    And its value must not be null
+    Then it must contain public_network_access_enabled
+    And its value must be <public_access>
+
+    Examples:
+      | vnet  | public_access |
+      | false | true          |
+      | true  | false         |

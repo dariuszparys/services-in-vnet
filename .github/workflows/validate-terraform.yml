@@ -14,11 +14,18 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        enable_vnet: [false, true]
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-python@v2
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.8'
+          python-version: '3.12'
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.7
+          terraform_wrapper: false
 
       # Check terraform script
       - name: Validate terraform scripts
@@ -39,7 +46,7 @@ jobs:
       - name: Run terraform compliance tests
         run: |
           cd ${{ github.workspace }}/terraform/Provision-VNet-Infrastructure
-          terraform plan -out=plan.tfplan -var='enable_vnet=true'
+          terraform plan -out=plan.tfplan -var="enable_vnet=${{ matrix.enable_vnet }}"
           terraform show --json plan.tfplan > plan.tfplan.json
           terraform-compliance -p plan.tfplan.json -f ${{ github.workspace }}/terraform/features/
         env:
